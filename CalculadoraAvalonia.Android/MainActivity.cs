@@ -37,8 +37,7 @@ public class MainActivity : Activity
         base.OnCreate(savedInstanceState);
 
         ActionBar?.Hide();
-        Window?.SetStatusBarColor(Color.ParseColor("#121417"));
-        Window?.SetNavigationBarColor(Color.ParseColor("#121417"));
+        ApplySystemBarColors(Color.ParseColor("#121417"));
 
         int statusBarHeight = GetStatusBarHeight();
 
@@ -63,9 +62,9 @@ public class MainActivity : Activity
         _modeBadge = new TextView(this)
         {
             Text = "BÁSICO • DEG",
-            TextSize = 13f,
-            IncludeFontPadding = false
+            TextSize = 13f
         };
+        _modeBadge.SetIncludeFontPadding(false);
         _modeBadge.SetTextColor(Color.ParseColor("#9AA5B1"));
         topBar.AddView(_modeBadge, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
 
@@ -103,9 +102,9 @@ public class MainActivity : Activity
         {
             Text = "",
             TextSize = 15f,
-            Gravity = GravityFlags.End,
-            IncludeFontPadding = false
+            Gravity = GravityFlags.End
         };
+        _exprView.SetIncludeFontPadding(false);
         _exprView.SetMaxLines(1);
         _exprView.SetTextColor(Color.ParseColor("#7B8794"));
         displayCard.AddView(_exprView);
@@ -115,9 +114,9 @@ public class MainActivity : Activity
             Text = "0",
             TextSize = 40f,
             Gravity = GravityFlags.End,
-            Ellipsize = TextUtils.TruncateAt.Start,
-            IncludeFontPadding = false
+            Ellipsize = TextUtils.TruncateAt.Start
         };
+        _displayView.SetIncludeFontPadding(false);
         _displayView.SetMaxLines(1);
         _displayView.SetTextColor(Color.White);
         _displayView.SetPadding(0, Dp(4), 0, 0);
@@ -137,6 +136,19 @@ public class MainActivity : Activity
 
         SetContentView(_root);
         ApplyModeLayout();
+    }
+
+    private void ApplySystemBarColors(Color color)
+    {
+        if (Window is null) return;
+
+#pragma warning disable CA1422
+        if (OperatingSystem.IsAndroidVersionAtLeast(21) && !OperatingSystem.IsAndroidVersionAtLeast(35))
+        {
+            Window.SetStatusBarColor(color);
+            Window.SetNavigationBarColor(color);
+        }
+#pragma warning restore CA1422
     }
 
     private void ApplyModeLayout()
@@ -283,9 +295,9 @@ public class MainActivity : Activity
         var btn = new Button(this)
         {
             Text = text,
-            TextSize = textSize,
-            IncludeFontPadding = false
+            TextSize = textSize
         };
+        btn.SetIncludeFontPadding(false);
         btn.SetAllCaps(false);
         btn.SetPadding(Dp(4), 0, Dp(4), 0);
         btn.SetBackgroundColor(Color.ParseColor(bgHex));
