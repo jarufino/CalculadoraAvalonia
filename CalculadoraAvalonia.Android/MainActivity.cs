@@ -19,6 +19,7 @@ public class MainActivity : Activity
     private TextView _exprView = null!;
     private TextView _displayView = null!;
     private LinearLayout _scientificPanel = null!;
+    private Button _modeToggleButton = null!;
     private Button _degRadButton = null!;
 
     private bool _scientificMode;
@@ -33,6 +34,8 @@ public class MainActivity : Activity
     {
         base.OnCreate(savedInstanceState);
 
+        ActionBar?.Hide();
+
         var root = new LinearLayout(this)
         {
             Orientation = Orientation.Vertical,
@@ -41,14 +44,15 @@ public class MainActivity : Activity
                 ViewGroup.LayoutParams.MatchParent)
         };
         root.SetBackgroundColor(Color.ParseColor("#121417"));
-        root.SetPadding(Dp(12), Dp(16), Dp(12), Dp(12));
+        root.SetPadding(Dp(12), Dp(14), Dp(12), Dp(12));
 
+        // Barra superior: status do modo + botões Científica/Básica e DEG/RAD
         var topBar = new LinearLayout(this)
         {
             Orientation = Orientation.Horizontal
         };
         topBar.SetGravity(GravityFlags.CenterVertical);
-        topBar.SetPadding(0, 0, 0, Dp(8));
+        topBar.SetPadding(Dp(4), Dp(4), Dp(4), Dp(10));
 
         _modeBadge = new TextView(this)
         {
@@ -56,17 +60,18 @@ public class MainActivity : Activity
             TextSize = 13f
         };
         _modeBadge.SetTextColor(Color.ParseColor("#9AA5B1"));
-        var badgeParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f);
-        topBar.AddView(_modeBadge, badgeParams);
+        topBar.AddView(_modeBadge, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
 
-        var modeToggleBtn = CreateActionButton("Científica", "#1F2937", "#E5E7EB", btn =>
+        _modeToggleButton = CreateActionButton("Científica", "#1F2937", "#E5E7EB", _ =>
         {
             _scientificMode = !_scientificMode;
             _scientificPanel.Visibility = _scientificMode ? ViewStates.Visible : ViewStates.Gone;
-            ((Button)btn).Text = _scientificMode ? "Básica" : "Científica";
+            _modeToggleButton.Text = _scientificMode ? "Básica" : "Científica";
             RefreshBadge();
         });
-        topBar.AddView(modeToggleBtn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, Dp(38)));
+        _modeToggleButton.TextSize = 14f;
+        _modeToggleButton.SetPadding(Dp(12), 0, Dp(12), 0);
+        topBar.AddView(_modeToggleButton, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, Dp(40)));
 
         _degRadButton = CreateActionButton("DEG", "#1F2937", "#93C5FD", _ =>
         {
@@ -74,12 +79,15 @@ public class MainActivity : Activity
             _degRadButton.Text = _degreesMode ? "DEG" : "RAD";
             RefreshBadge();
         });
-        var degParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, Dp(38));
+        _degRadButton.TextSize = 14f;
+        _degRadButton.SetPadding(Dp(12), 0, Dp(12), 0);
+        var degParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, Dp(40));
         degParams.LeftMargin = Dp(8);
         topBar.AddView(_degRadButton, degParams);
 
         root.AddView(topBar);
 
+        // Visor de expressão e resultado
         _exprView = new TextView(this)
         {
             Text = "",
@@ -87,6 +95,7 @@ public class MainActivity : Activity
             Gravity = GravityFlags.End
         };
         _exprView.SetTextColor(Color.ParseColor("#7B8794"));
+        _exprView.SetPadding(0, Dp(2), Dp(4), 0);
         root.AddView(_exprView);
 
         _displayView = new TextView(this)
@@ -98,15 +107,16 @@ public class MainActivity : Activity
         };
         _displayView.SetMaxLines(1);
         _displayView.SetTextColor(Color.White);
-        _displayView.SetPadding(0, Dp(4), 0, Dp(14));
+        _displayView.SetPadding(0, Dp(4), Dp(4), Dp(14));
         root.AddView(_displayView);
 
+        // Painel científico (oculto por padrão; aparece ao tocar em "Científica")
         _scientificPanel = new LinearLayout(this)
         {
             Orientation = Orientation.Vertical,
             Visibility = ViewStates.Gone
         };
-        _scientificPanel.SetPadding(0, 0, 0, Dp(8));
+        _scientificPanel.SetPadding(0, 0, 0, Dp(6));
 
         AddButtonRow(_scientificPanel, new[]
         {
@@ -128,14 +138,15 @@ public class MainActivity : Activity
 
         root.AddView(_scientificPanel);
 
+        // Grade principal (sem botão ±)
         var keypad = new LinearLayout(this)
         {
-            Orientation = Orientation.Vertical
+            Orientation = Orientation.Vertical,
+            LayoutParameters = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MatchParent,
+                0,
+                1f)
         };
-        keypad.LayoutParameters = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MatchParent,
-            0,
-            1f);
 
         AddButtonRow(keypad, new[]
         {
@@ -169,13 +180,26 @@ public class MainActivity : Activity
             ("+",   "#D97706", "#FFFFFF", () => SetOperator("+"))
         }, weight: 1f);
 
-        AddButtonRow(keypad, new[]
+        // Última linha: 0 ocupa 2 colunas, , e = ocupam 1 cada (sem ±)
+        var lastRow = new LinearLayout(this)
         {
-            ("±",   "#1F2937", "#E5E7EB", (Action)ToggleSign),
-            ("0",   "#1F2937", "#FFFFFF", AppendZero),
-            (",",   "#1F2937", "#E5E7EB", AppendDecimal),
-            ("=",   "#2563EB", "#FFFFFF", EvaluateEquals)
-        }, weight: 1f);
+            Orientation = Orientation.Horizontal
+        };
+        var lastRowParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1f);
+        keypad.AddView(lastRow, lastRowParams);
+
+        var zeroBtn = CreateActionButton("0", "#1F2937", "#FFFFFF", _ => AppendDigit("0"));
+        lastRow.AddView(zeroBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MatchParent, 2f));
+
+        var commaBtn = CreateActionButton(",", "#1F2937", "#E5E7EB", _ => AppendDecimal());
+        var commaParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MatchParent, 1f);
+        commaParams.LeftMargin = Dp(8);
+        lastRow.AddView(commaBtn, commaParams);
+
+        var equalsBtn = CreateActionButton("=", "#2563EB", "#FFFFFF", _ => EvaluateEquals());
+        var equalsParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MatchParent, 1f);
+        equalsParams.LeftMargin = Dp(8);
+        lastRow.AddView(equalsBtn, equalsParams);
 
         root.AddView(keypad);
         SetContentView(root);
@@ -239,8 +263,6 @@ public class MainActivity : Activity
         _displayView.Text = _currentInput;
     }
 
-    private void AppendZero() => AppendDigit("0");
-
     private void AppendDecimal()
     {
         if (_resetNextInput)
@@ -284,13 +306,6 @@ public class MainActivity : Activity
         _resetNextInput = true;
         _exprView.Text = "";
         _displayView.Text = "0";
-    }
-
-    private void ToggleSign()
-    {
-        if (_currentInput == "0") return;
-        _currentInput = _currentInput.StartsWith("-") ? _currentInput[1..] : "-" + _currentInput;
-        _displayView.Text = _currentInput;
     }
 
     private void InsertConstant(double value, string symbol)
