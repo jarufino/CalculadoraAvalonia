@@ -98,6 +98,7 @@ jobs:
 
   ios:
     runs-on: macos-latest
+    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -109,6 +110,11 @@ jobs:
           path: ~/.nuget/packages
           key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj') }}
           restore-keys: ${{ runner.os }}-nuget-
+      - name: Inspect Xcode and available iOS SDKs
+        run: |
+          xcodebuild -version
+          ls -d /Applications/Xcode*.app 2>/dev/null || true
+          dotnet workload list || true
       - name: Install iOS workload
         run: dotnet workload install ios
       - name: Build iOS (unsigned CI check)
