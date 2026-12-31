@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="CalculadoraAvalonia.Android/CalculadoraAvalonia.Android.csproj" />
+  <Project Path="CalculadoraAvalonia.Core/CalculadoraAvalonia.Core.csproj" />
+  <Project Path="CalculadoraAvalonia.Desktop/CalculadoraAvalonia.Desktop.csproj" />
+  <Project Path="CalculadoraAvalonia.iOS/CalculadoraAvalonia.iOS.csproj" />
+</Solution>

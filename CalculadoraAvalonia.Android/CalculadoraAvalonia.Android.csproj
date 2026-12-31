@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-android</TargetFramework>
+    <SupportedOSPlatformVersion>21.0</SupportedOSPlatformVersion>
+    <Nullable>enable</Nullable>
+    <RuntimeIdentifiers>android-arm;android-arm64</RuntimeIdentifiers>
+    <AndroidSupportedAbis>armeabi-v7a;arm64-v8a</AndroidSupportedAbis>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\CalculadoraAvalonia.Core\CalculadoraAvalonia.Core.csproj" />
+  </ItemGroup>
+</Project>

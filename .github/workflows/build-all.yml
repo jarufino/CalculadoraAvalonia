@@ -1,0 +1,101 @@
+name: Avalonia Multi-Platform CI
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Cache NuGet
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj') }}
+          restore-keys: ${{ runner.os }}-nuget-
+      - name: Publish Linux x64
+        run: dotnet publish CalculadoraAvalonia.Desktop/CalculadoraAvalonia.Desktop.csproj -c Release -r linux-x64 --self-contained true -p:PublishReadyToRun=true -o ./artifacts/linux-x64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-x64
+          path: ./artifacts/linux-x64
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: "microsoft"
+          java-version: "17"
+      - name: Cache NuGet
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj') }}
+          restore-keys: ${{ runner.os }}-nuget-
+      - name: Install Android workload
+        run: dotnet workload install android
+      - name: Publish Android (32 & 64-bit Release)
+        run: dotnet publish CalculadoraAvalonia.Android/CalculadoraAvalonia.Android.csproj -c Release -p:AndroidPackageFormat=aab -o ./artifacts/android
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-32-64-aab
+          path: ./artifacts/android
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Cache NuGet
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj') }}
+          restore-keys: ${{ runner.os }}-nuget-
+      - name: Publish Windows x64
+        run: dotnet publish CalculadoraAvalonia.Desktop/CalculadoraAvalonia.Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishReadyToRun=true -o ./artifacts/win-x64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: ./artifacts/win-x64
+
+  macos-and-ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Cache NuGet
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj') }}
+          restore-keys: ${{ runner.os }}-nuget-
+      - name: Publish macOS arm64
+        run: dotnet publish CalculadoraAvalonia.Desktop/CalculadoraAvalonia.Desktop.csproj -c Release -r osx-arm64 --self-contained true -p:PublishReadyToRun=true -o ./artifacts/osx-arm64
+      - name: Install iOS workload
+        run: dotnet workload install ios
+      - name: Build iOS (unsigned CI check)
+        run: dotnet build CalculadoraAvalonia.iOS/CalculadoraAvalonia.iOS.csproj -c Release -p:CodesignKey="" -p:CodesignProvision=""
+      - uses: actions/upload-artifact@v4
+        with:
+          name: osx-arm64
+          path: ./artifacts/osx-arm64
