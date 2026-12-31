@@ -191,6 +191,27 @@ public sealed class MainWindow : Window
         }
     }
 
+    private void CommitPendingOperation()
+    {
+        double current = ReadDisplay();
+        try
+        {
+            if (_accumulator is null)
+                _accumulator = current;
+            else if (_pendingOp is not null)
+                _accumulator = _engine.CalculateBasic(_accumulator.Value, current, _pendingOp);
+
+            _display.Text = _engine.FormatNumber(_accumulator ?? current);
+        }
+        catch (Exception ex)
+        {
+            _display.Text = $"Erro: {ex.Message}";
+            _accumulator = null;
+            _pendingOp = null;
+            _resetNextInput = true;
+        }
+    }
+
     private void ApplyUnary(string func)
     {
         try
