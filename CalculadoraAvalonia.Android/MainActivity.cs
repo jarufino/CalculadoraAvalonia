@@ -4,6 +4,7 @@ using Android.App;
 using Android.Graphics;
 using Android.OS;
 using Android.Text;
+using Android.Util;
 using Android.Views;
 using Android.Widget;
 using CalculadoraAvalonia.Core;
@@ -13,6 +14,9 @@ namespace CalculadoraAvalonia.Android;
 [Activity(Label = "Calculadora", MainLauncher = true)]
 public class MainActivity : Activity
 {
+    private const float DisplayMaxTextSizeSp = 48f;
+    private const float DisplayMinTextSizeSp = 22f;
+
     private static readonly CultureInfo PtBrCulture = new("pt-BR");
     private readonly CalculatorEngine _engine = new();
 
@@ -69,14 +73,15 @@ public class MainActivity : Activity
         _displayView = new TextView(this)
         {
             Text = "0",
-            TextSize = 48f,
             Gravity = GravityFlags.End,
             Ellipsize = TextUtils.TruncateAt.Start
         };
+        _displayView.SetTextSize(ComplexUnitType.Sp, DisplayMaxTextSizeSp);
         _displayView.SetIncludeFontPadding(false);
         _displayView.SetMaxLines(1);
         _displayView.SetTextColor(Color.White);
         _displayView.SetPadding(0, Dp(6), 0, 0);
+        _displayView.LayoutChange += (_, _) => AdjustDisplayTextSize();
         displayCard.AddView(_displayView);
 
         root.AddView(displayCard, displayParams);
@@ -118,6 +123,41 @@ public class MainActivity : Activity
             ("=", "#2563EB", "#FFFFFF", 1f, EvaluateEquals));
 
         SetContentView(root);
+        AdjustDisplayTextSize();
+    }
+
+    private void SetDisplayText(string text)
+    {
+        _displayView.Text = text;
+        AdjustDisplayTextSize();
+    }
+
+    private void AdjustDisplayTextSize()
+    {
+        int availableWidth = _displayView.Width - _displayView.PaddingLeft - _displayView.PaddingRight;
+        if (availableWidth <= 0)
+            return;
+
+        string text = _displayView.Text ?? string.Empty;
+        if (string.IsNullOrEmpty(text))
+        {
+            _displayView.SetTextSize(ComplexUnitType.Sp, DisplayMaxTextSizeSp);
+            return;
+        }
+
+        float sizeSp = DisplayMaxTextSizeSp;
+        var paint = _displayView.Paint!;
+
+        while (sizeSp > DisplayMinTextSizeSp)
+        {
+            paint.TextSize = TypedValue.ApplyDimension(ComplexUnitType.Sp, sizeSp, Resources!.DisplayMetrics);
+            if (paint.MeasureText(text) <= availableWidth)
+                break;
+
+            sizeSp -= 2f;
+        }
+
+        _displayView.SetTextSize(ComplexUnitType.Sp, Math.Max(sizeSp, DisplayMinTextSizeSp));
     }
 
     private void AddRow(
@@ -174,7 +214,7 @@ public class MainActivity : Activity
         {
             _currentInput = FormatInputText(_currentInput + digit);
         }
-        _displayView.Text = _currentInput;
+        SetDisplayText(_currentInput);
     }
 
     private void AppendDecimal()
@@ -188,7 +228,7 @@ public class MainActivity : Activity
         {
             _currentInput += ",";
         }
-        _displayView.Text = _currentInput;
+        SetDisplayText(_currentInput);
     }
 
     private void Backspace()
@@ -203,14 +243,14 @@ public class MainActivity : Activity
             var trimmed = _currentInput[..^1].TrimEnd('.');
             _currentInput = string.IsNullOrEmpty(trimmed) || trimmed == "-" ? "0" : FormatInputText(trimmed);
         }
-        _displayView.Text = _currentInput;
+        SetDisplayText(_currentInput);
     }
 
     private void ClearEntry()
     {
         _currentInput = "0";
         _resetNextInput = true;
-        _displayView.Text = "0";
+        SetDisplayText("0");
     }
 
     private void ClearAll()
@@ -220,7 +260,7 @@ public class MainActivity : Activity
         _currentInput = "0";
         _resetNextInput = true;
         _exprView.Text = "";
-        _displayView.Text = "0";
+        SetDisplayText("0");
     }
 
     private void SetOperator(string op)
@@ -239,7 +279,7 @@ public class MainActivity : Activity
         _pendingOp = op;
         _resetNextInput = true;
         _exprView.Text = $"{FormatValue(_accumulator.Value)} {SymbolForOp(op)}";
-        _displayView.Text = FormatValue(_accumulator.Value);
+        SetDisplayText(FormatValue(_accumulator.Value));
     }
 
     private void EvaluateEquals()
@@ -251,7 +291,7 @@ public class MainActivity : Activity
 
         _exprView.Text = $"{FormatValue(_accumulator.Value)} {SymbolForOp(_pendingOp)} {FormatValue(rhs)} =";
         _currentInput = FormatValue(result);
-        _displayView.Text = _currentInput;
+        SetDisplayText(_currentInput);
         _accumulator = null;
         _pendingOp = null;
         _resetNextInput = true;
