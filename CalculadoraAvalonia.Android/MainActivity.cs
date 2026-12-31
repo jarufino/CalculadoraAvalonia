@@ -13,6 +13,7 @@ namespace CalculadoraAvalonia.Android;
 [Activity(Label = "Calculadora", MainLauncher = true)]
 public class MainActivity : Activity
 {
+    private static readonly CultureInfo PtBrCulture = new("pt-BR");
     private readonly CalculatorEngine _engine = new();
 
     private TextView _exprView = null!;
@@ -31,6 +32,7 @@ public class MainActivity : Activity
         ApplySystemBarColors(Color.ParseColor("#0F1216"));
 
         int statusBarHeight = GetStatusBarHeight();
+        int navBarHeight = GetNavigationBarHeight();
 
         var root = new LinearLayout(this)
         {
@@ -40,7 +42,7 @@ public class MainActivity : Activity
                 ViewGroup.LayoutParams.MatchParent)
         };
         root.SetBackgroundColor(Color.ParseColor("#0F1216"));
-        root.SetPadding(Dp(12), statusBarHeight + Dp(12), Dp(12), Dp(12));
+        root.SetPadding(Dp(12), statusBarHeight + Dp(12), Dp(12), navBarHeight + Dp(12));
 
         var displayCard = new LinearLayout(this)
         {
@@ -170,7 +172,7 @@ public class MainActivity : Activity
         }
         else
         {
-            _currentInput += digit;
+            _currentInput = FormatInputText(_currentInput + digit);
         }
         _displayView.Text = _currentInput;
     }
@@ -182,7 +184,7 @@ public class MainActivity : Activity
             _currentInput = "0,";
             _resetNextInput = false;
         }
-        else if (!_currentInput.Contains(',') && !_currentInput.Contains('.'))
+        else if (!_currentInput.Contains(','))
         {
             _currentInput += ",";
         }
@@ -198,7 +200,8 @@ public class MainActivity : Activity
         }
         else
         {
-            _currentInput = _currentInput[..^1];
+            var trimmed = _currentInput[..^1].TrimEnd('.');
+            _currentInput = string.IsNullOrEmpty(trimmed) || trimmed == "-" ? "0" : FormatInputText(trimmed);
         }
         _displayView.Text = _currentInput;
     }
@@ -266,9 +269,29 @@ public class MainActivity : Activity
         }
     }
 
+    private static string FormatInputText(string raw)
+    {
+        bool negative = raw.StartsWith("-");
+        string unsignedRaw = negative ? raw[1..] : raw;
+
+        int commaIndex = unsignedRaw.IndexOf(',');
+        string intPart = commaIndex >= 0 ? unsignedRaw[..commaIndex] : unsignedRaw;
+        string fracPart = commaIndex >= 0 ? unsignedRaw[commaIndex..] : string.Empty;
+
+        string digitsOnly = intPart.Replace(".", string.Empty);
+        if (string.IsNullOrEmpty(digitsOnly))
+            digitsOnly = "0";
+
+        if (!long.TryParse(digitsOnly, NumberStyles.None, CultureInfo.InvariantCulture, out var parsedInt))
+            return raw;
+
+        string formattedInt = parsedInt.ToString("#,0", PtBrCulture);
+        return (negative ? "-" : string.Empty) + formattedInt + fracPart;
+    }
+
     private static double ParseInput(string raw)
     {
-        var normalized = raw.Replace(',', '.').Trim();
+        var normalized = raw.Replace(".", string.Empty).Replace(',', '.').Trim();
         return double.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out var v)
             ? v
             : 0d;
@@ -280,6 +303,9 @@ public class MainActivity : Activity
             return "Erro";
 
         var formatted = _engine.FormatNumber(val);
+        if (double.TryParse(formatted, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed))
+            return parsed.ToString("0.############################", PtBrCulture).Replace('\u00A0', '.');
+
         return formatted.Replace('.', ',');
     }
 
@@ -295,6 +321,18 @@ public class MainActivity : Activity
     {
         int resourceId = Resources!.GetIdentifier("status_bar_height", "dimen", "android");
         return resourceId > 0 ? Resources.GetDimensionPixelSize(resourceId) : Dp(24);
+    }
+
+    private int GetNavigationBarHeight()
+    {
+        if (OperatingSystem.IsAndroidVersionAtLeast(30) && WindowManager?.CurrentWindowMetrics is not null)
+        {
+            var insets = WindowManager.CurrentWindowMetrics.WindowInsets.GetInsets(WindowInsets.Type.NavigationBars());
+            return insets.Bottom;
+        }
+
+        int resourceId = Resources!.GetIdentifier("navigation_bar_height", "dimen", "android");
+        return resourceId > 0 ? Resources.GetDimensionPixelSize(resourceId) : Dp(48);
     }
 
     private int Dp(int value) => (int)(value * Resources!.DisplayMetrics!.Density);
