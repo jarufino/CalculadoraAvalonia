@@ -16,15 +16,17 @@ public class MainActivity : Activity
     private readonly CalculatorEngine _engine = new();
 
     private LinearLayout _root = null!;
+    private Button _cycleModeButton = null!;
     private TextView _exprView = null!;
     private TextView _displayView = null!;
-    private LinearLayout _scientificView = null!;
     private LinearLayout _basicView = null!;
-    private Button _modeToggleButton = null!;
-    private Button _degRadButton = null!;
+    private LinearLayout _scientificView = null!;
 
-    private bool _scientificMode;
-    private bool _degreesMode = true;
+    // 0 = Básica, 1 = Científica (DEG), 2 = Científica (RAD)
+    private int _viewState;
+
+    private bool ScientificMode => _viewState != 0;
+    private bool DegreesMode => _viewState != 2;
 
     private double? _accumulator;
     private string? _pendingOp;
@@ -36,7 +38,7 @@ public class MainActivity : Activity
         base.OnCreate(savedInstanceState);
 
         ActionBar?.Hide();
-        ApplySystemBarColors(Color.ParseColor("#121417"));
+        ApplySystemBarColors(Color.ParseColor("#0F1216"));
 
         int statusBarHeight = GetStatusBarHeight();
 
@@ -47,55 +49,38 @@ public class MainActivity : Activity
                 ViewGroup.LayoutParams.MatchParent,
                 ViewGroup.LayoutParams.MatchParent)
         };
-        _root.SetBackgroundColor(Color.ParseColor("#121417"));
+        _root.SetBackgroundColor(Color.ParseColor("#0F1216"));
         _root.SetPadding(Dp(12), statusBarHeight + Dp(8), Dp(12), Dp(12));
 
-        // Barra superior: apenas 2 botões acima do visor, que se substituem conforme o modo
-        var topBar = new LinearLayout(this)
+        // 1 único botão acima do visor que substitui o rótulo conforme o ciclo:
+        // Básica -> "Científica" | Científica (DEG) -> "DEG" | Científica (RAD) -> "RAD" (e volta para Básica no 3º clique)
+        _cycleModeButton = CreateButton("Científica", "#1E293B", "#93C5FD", 15f, _ =>
         {
-            Orientation = Orientation.Horizontal
-        };
-        topBar.SetGravity(GravityFlags.CenterVertical);
-        var topBarParams = new LinearLayout.LayoutParams(
+            _viewState = (_viewState + 1) % 3;
+            ApplyState();
+        });
+        var modeBtnParams = new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MatchParent,
             Dp(44));
-        topBarParams.BottomMargin = Dp(8);
+        modeBtnParams.BottomMargin = Dp(8);
+        _root.AddView(_cycleModeButton, modeBtnParams);
 
-        _modeToggleButton = CreateButton("Científica", "#1F2937", "#E5E7EB", 14f, _ =>
-        {
-            _scientificMode = !_scientificMode;
-            _degreesMode = true;
-            ApplyModeLayout();
-        });
-        topBar.AddView(_modeToggleButton, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MatchParent, 1f));
-
-        _degRadButton = CreateButton("DEG", "#1F2937", "#93C5FD", 14f, _ =>
-        {
-            _degreesMode = !_degreesMode;
-            RefreshModeLabels();
-        });
-        var degParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MatchParent, 1f);
-        degParams.LeftMargin = Dp(8);
-        topBar.AddView(_degRadButton, degParams);
-
-        _root.AddView(topBar, topBarParams);
-
-        // Visor compartilhado
+        // Visor
         var displayCard = new LinearLayout(this)
         {
             Orientation = Orientation.Vertical
         };
-        displayCard.SetBackgroundColor(Color.ParseColor("#181C21"));
-        displayCard.SetPadding(Dp(12), Dp(8), Dp(12), Dp(10));
-        var displayCardParams = new LinearLayout.LayoutParams(
+        displayCard.SetBackgroundColor(Color.ParseColor("#171C24"));
+        displayCard.SetPadding(Dp(14), Dp(8), Dp(14), Dp(10));
+        var displayParams = new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MatchParent,
             ViewGroup.LayoutParams.WrapContent);
-        displayCardParams.BottomMargin = Dp(10);
+        displayParams.BottomMargin = Dp(10);
 
         _exprView = new TextView(this)
         {
-            Text = "",
-            TextSize = 15f,
+            Text = "BÁSICA",
+            TextSize = 14f,
             Gravity = GravityFlags.End
         };
         _exprView.SetIncludeFontPadding(false);
@@ -106,7 +91,7 @@ public class MainActivity : Activity
         _displayView = new TextView(this)
         {
             Text = "0",
-            TextSize = 40f,
+            TextSize = 42f,
             Gravity = GravityFlags.End,
             Ellipsize = TextUtils.TruncateAt.Start
         };
@@ -116,79 +101,84 @@ public class MainActivity : Activity
         _displayView.SetPadding(0, Dp(4), 0, 0);
         displayCard.AddView(_displayView);
 
-        _root.AddView(displayCard, displayCardParams);
+        _root.AddView(displayCard, displayParams);
 
-        // Visualização completa do Modo Básico
+        // Layout 1: Básica (botões largos, sem painel científico)
         _basicView = BuildBasicLayout();
         _root.AddView(_basicView, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MatchParent, 0, 1f));
 
-        // Visualização completa do Modo Científico
+        // Layout 2: Científica (visual distinto com faixa superior de funções + teclado compacto)
         _scientificView = BuildScientificLayout();
         _root.AddView(_scientificView, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MatchParent, 0, 1f));
 
         SetContentView(_root);
-        ApplyModeLayout();
+        ApplyState();
     }
 
-    private void ApplySystemBarColors(Color color)
+    private void ApplyState()
     {
-        if (Window is null) return;
-
-#pragma warning disable CA1422
-        if (OperatingSystem.IsAndroidVersionAtLeast(21) && !OperatingSystem.IsAndroidVersionAtLeast(35))
+        switch (_viewState)
         {
-            Window.SetStatusBarColor(color);
-            Window.SetNavigationBarColor(color);
+            case 0:
+                _cycleModeButton.Text = "Científica";
+                _cycleModeButton.SetBackgroundColor(Color.ParseColor("#1E293B"));
+                _cycleModeButton.SetTextColor(Color.ParseColor("#93C5FD"));
+                _exprView.Text = "BÁSICA";
+                _basicView.Visibility = ViewStates.Visible;
+                _scientificView.Visibility = ViewStates.Gone;
+                break;
+
+            case 1:
+                _cycleModeButton.Text = "DEG";
+                _cycleModeButton.SetBackgroundColor(Color.ParseColor("#1D4ED8"));
+                _cycleModeButton.SetTextColor(Color.White);
+                _exprView.Text = "CIENTÍFICA • DEG";
+                _basicView.Visibility = ViewStates.Gone;
+                _scientificView.Visibility = ViewStates.Visible;
+                break;
+
+            default:
+                _cycleModeButton.Text = "RAD";
+                _cycleModeButton.SetBackgroundColor(Color.ParseColor("#0F766E"));
+                _cycleModeButton.SetTextColor(Color.White);
+                _exprView.Text = "CIENTÍFICA • RAD";
+                _basicView.Visibility = ViewStates.Gone;
+                _scientificView.Visibility = ViewStates.Visible;
+                break;
         }
-#pragma warning restore CA1422
-    }
-
-    private void ApplyModeLayout()
-    {
-        _basicView.Visibility = _scientificMode ? ViewStates.Gone : ViewStates.Visible;
-        _scientificView.Visibility = _scientificMode ? ViewStates.Visible : ViewStates.Gone;
-        RefreshModeLabels();
-    }
-
-    private void RefreshModeLabels()
-    {
-        // Básica -> mostra "Científica" e "DEG"
-        // Científica -> mostra "Básica" e "DEG" (ou "RAD" quando alternado)
-        _modeToggleButton.Text = _scientificMode ? "Básica" : "Científica";
-        _degRadButton.Text = _degreesMode ? "DEG" : "RAD";
     }
 
     private LinearLayout BuildBasicLayout()
     {
         var container = new LinearLayout(this) { Orientation = Orientation.Vertical };
 
-        AddRow(container, 1f,
-            ("C", "#374151", "#FCA5A5", 1f, (Action)ClearAll),
-            ("CE", "#374151", "#FDE68A", 1f, ClearEntry),
-            ("⌫", "#374151", "#E5E7EB", 1f, Backspace),
-            ("÷", "#D97706", "#FFFFFF", 1f, () => SetOperator("/")));
+        AddRow(container, 1f, false,
+            ("C",  "#334155", "#FCA5A5", 1f, (Action)ClearAll),
+            ("CE", "#334155", "#FDE68A", 1f, ClearEntry),
+            ("⌫",  "#334155", "#E5E7EB", 1f, Backspace),
+            ("÷",  "#D97706", "#FFFFFF", 1f, () => SetOperator("/")));
 
-        AddRow(container, 1f,
+        AddRow(container, 1f, false,
             ("7", "#1F2937", "#FFFFFF", 1f, (Action)(() => AppendDigit("7"))),
             ("8", "#1F2937", "#FFFFFF", 1f, () => AppendDigit("8")),
             ("9", "#1F2937", "#FFFFFF", 1f, () => AppendDigit("9")),
             ("×", "#D97706", "#FFFFFF", 1f, () => SetOperator("*")));
 
-        AddRow(container, 1f,
+        AddRow(container, 1f, false,
             ("4", "#1F2937", "#FFFFFF", 1f, (Action)(() => AppendDigit("4"))),
             ("5", "#1F2937", "#FFFFFF", 1f, () => AppendDigit("5")),
             ("6", "#1F2937", "#FFFFFF", 1f, () => AppendDigit("6")),
             ("−", "#D97706", "#FFFFFF", 1f, () => SetOperator("-")));
 
-        AddRow(container, 1f,
+        AddRow(container, 1f, false,
             ("1", "#1F2937", "#FFFFFF", 1f, (Action)(() => AppendDigit("1"))),
             ("2", "#1F2937", "#FFFFFF", 1f, () => AppendDigit("2")),
             ("3", "#1F2937", "#FFFFFF", 1f, () => AppendDigit("3")),
             ("+", "#D97706", "#FFFFFF", 1f, () => SetOperator("+")));
 
-        AddRow(container, 1f, lastRow: true,
+        AddRow(container, 1f, true,
             ("0", "#1F2937", "#FFFFFF", 2f, (Action)(() => AppendDigit("0"))),
             (",", "#1F2937", "#E5E7EB", 1f, AppendDecimal),
             ("=", "#2563EB", "#FFFFFF", 1f, EvaluateEquals));
@@ -200,62 +190,73 @@ public class MainActivity : Activity
     {
         var container = new LinearLayout(this) { Orientation = Orientation.Vertical };
 
-        AddRow(container, 0.72f,
-            ("sin", "#1E293B", "#93C5FD", 1f, (Action)(() => ApplyUnary("sin"))),
-            ("cos", "#1E293B", "#93C5FD", 1f, () => ApplyUnary("cos")),
-            ("tan", "#1E293B", "#93C5FD", 1f, () => ApplyUnary("tan")),
-            ("xʸ",  "#1E293B", "#E2E8F0", 1f, () => SetOperator("^")));
+        // Faixa científica horizontal rolável para diferenciar visualmente do modo básico
+        var sciScroll = new HorizontalScrollView(this)
+        {
+            HorizontalScrollBarEnabled = false
+        };
+        var sciStrip = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        sciStrip.SetPadding(0, 0, 0, Dp(6));
 
-        AddRow(container, 0.72f,
-            ("log", "#1E293B", "#E2E8F0", 1f, (Action)(() => ApplyUnary("log10"))),
-            ("ln",  "#1E293B", "#E2E8F0", 1f, () => ApplyUnary("ln")),
-            ("√",   "#1E293B", "#E2E8F0", 1f, () => ApplyUnary("sqrt")),
-            ("x²",  "#1E293B", "#E2E8F0", 1f, () => ApplyUnary("square")));
+        (string Label, Action Action)[] sciItems =
+        {
+            ("sin", () => ApplyUnary("sin")),
+            ("cos", () => ApplyUnary("cos")),
+            ("tan", () => ApplyUnary("tan")),
+            ("√",   () => ApplyUnary("sqrt")),
+            ("x²",  () => ApplyUnary("square")),
+            ("xʸ",  () => SetOperator("^")),
+            ("log", () => ApplyUnary("log10")),
+            ("ln",  () => ApplyUnary("ln")),
+            ("1/x", () => ApplyUnary("inv")),
+            ("|x|", () => ApplyUnary("abs")),
+            ("π",   () => InsertConstant(Math.PI, "π")),
+            ("e",   () => InsertConstant(Math.E, "e"))
+        };
 
-        AddRow(container, 0.72f,
-            ("1/x", "#1E293B", "#E2E8F0", 1f, (Action)(() => ApplyUnary("inv"))),
-            ("|x|", "#1E293B", "#E2E8F0", 1f, () => ApplyUnary("abs")),
-            ("π",   "#1E293B", "#93C5FD", 1f, () => InsertConstant(Math.PI, "π")),
-            ("e",   "#1E293B", "#93C5FD", 1f, () => InsertConstant(Math.E, "e")));
+        foreach (var (label, action) in sciItems)
+        {
+            var chip = CreateButton(label, "#172554", "#BFDBFE", 14f, _ => action());
+            var chipParams = new LinearLayout.LayoutParams(Dp(68), Dp(46));
+            chipParams.RightMargin = Dp(6);
+            sciStrip.AddView(chip, chipParams);
+        }
 
-        AddRow(container, 0.85f,
-            ("C",  "#374151", "#FCA5A5", 1f, (Action)ClearAll),
-            ("CE", "#374151", "#FDE68A", 1f, ClearEntry),
-            ("⌫",  "#374151", "#E5E7EB", 1f, Backspace),
-            ("÷",  "#D97706", "#FFFFFF", 1f, () => SetOperator("/")));
+        sciScroll.AddView(sciStrip);
+        container.AddView(sciScroll, new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MatchParent,
+            ViewGroup.LayoutParams.WrapContent));
 
-        AddRow(container, 1f,
-            ("7", "#1F2937", "#FFFFFF", 1f, (Action)(() => AppendDigit("7"))),
-            ("8", "#1F2937", "#FFFFFF", 1f, () => AppendDigit("8")),
-            ("9", "#1F2937", "#FFFFFF", 1f, () => AppendDigit("9")),
-            ("×", "#D97706", "#FFFFFF", 1f, () => SetOperator("*")));
+        // Grade compacta de 5 colunas no modo científico (inclui "BÁS" para voltar rápido)
+        AddRow(container, 1f, false,
+            ("7",   "#1F2937", "#FFFFFF", 1f, (Action)(() => AppendDigit("7"))),
+            ("8",   "#1F2937", "#FFFFFF", 1f, () => AppendDigit("8")),
+            ("9",   "#1F2937", "#FFFFFF", 1f, () => AppendDigit("9")),
+            ("⌫",   "#334155", "#E5E7EB", 1f, Backspace),
+            ("÷",   "#D97706", "#FFFFFF", 1f, () => SetOperator("/")));
 
-        AddRow(container, 1f,
-            ("4", "#1F2937", "#FFFFFF", 1f, (Action)(() => AppendDigit("4"))),
-            ("5", "#1F2937", "#FFFFFF", 1f, () => AppendDigit("5")),
-            ("6", "#1F2937", "#FFFFFF", 1f, () => AppendDigit("6")),
-            ("−", "#D97706", "#FFFFFF", 1f, () => SetOperator("-")));
+        AddRow(container, 1f, false,
+            ("4",   "#1F2937", "#FFFFFF", 1f, (Action)(() => AppendDigit("4"))),
+            ("5",   "#1F2937", "#FFFFFF", 1f, () => AppendDigit("5")),
+            ("6",   "#1F2937", "#FFFFFF", 1f, () => AppendDigit("6")),
+            ("CE",  "#334155", "#FDE68A", 1f, ClearEntry),
+            ("×",   "#D97706", "#FFFFFF", 1f, () => SetOperator("*")));
 
-        AddRow(container, 1f,
-            ("1", "#1F2937", "#FFFFFF", 1f, (Action)(() => AppendDigit("1"))),
-            ("2", "#1F2937", "#FFFFFF", 1f, () => AppendDigit("2")),
-            ("3", "#1F2937", "#FFFFFF", 1f, () => AppendDigit("3")),
-            ("+", "#D97706", "#FFFFFF", 1f, () => SetOperator("+")));
+        AddRow(container, 1f, false,
+            ("1",   "#1F2937", "#FFFFFF", 1f, (Action)(() => AppendDigit("1"))),
+            ("2",   "#1F2937", "#FFFFFF", 1f, () => AppendDigit("2")),
+            ("3",   "#1F2937", "#FFFFFF", 1f, () => AppendDigit("3")),
+            ("C",   "#334155", "#FCA5A5", 1f, ClearAll),
+            ("−",   "#D97706", "#FFFFFF", 1f, () => SetOperator("-")));
 
-        AddRow(container, 1f, lastRow: true,
-            ("0", "#1F2937", "#FFFFFF", 2f, (Action)(() => AppendDigit("0"))),
-            (",", "#1F2937", "#E5E7EB", 1f, AppendDecimal),
-            ("=", "#2563EB", "#FFFFFF", 1f, EvaluateEquals));
+        AddRow(container, 1f, true,
+            ("BÁS", "#1E293B", "#93C5FD", 1f, (Action)(() => { _viewState = 0; ApplyState(); })),
+            ("0",   "#1F2937", "#FFFFFF", 1f, () => AppendDigit("0")),
+            (",",   "#1F2937", "#E5E7EB", 1f, AppendDecimal),
+            ("+",   "#D97706", "#FFFFFF", 1f, () => SetOperator("+")),
+            ("=",   "#2563EB", "#FFFFFF", 1f, EvaluateEquals));
 
         return container;
-    }
-
-    private void AddRow(
-        LinearLayout parent,
-        float weight,
-        params (string Label, string Bg, string Fg, float Weight, Action OnClick)[] buttons)
-    {
-        AddRow(parent, weight, lastRow: false, buttons);
     }
 
     private void AddRow(
@@ -272,7 +273,7 @@ public class MainActivity : Activity
         for (int i = 0; i < buttons.Length; i++)
         {
             var (label, bg, fg, btnWeight, onClick) = buttons[i];
-            float textSize = label.Length >= 3 ? 15f : 20f;
+            float textSize = label.Length >= 3 ? 14f : 20f;
             var btn = CreateButton(label, bg, fg, textSize, _ => onClick());
             var btnParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MatchParent, btnWeight);
             if (i > 0) btnParams.LeftMargin = Dp(8);
@@ -294,6 +295,18 @@ public class MainActivity : Activity
         btn.SetTextColor(Color.ParseColor(fgHex));
         btn.Click += (_, _) => onClick(btn);
         return btn;
+    }
+
+    private void ApplySystemBarColors(Color color)
+    {
+        if (Window is null) return;
+#pragma warning disable CA1422
+        if (OperatingSystem.IsAndroidVersionAtLeast(21) && !OperatingSystem.IsAndroidVersionAtLeast(35))
+        {
+            Window.SetStatusBarColor(color);
+            Window.SetNavigationBarColor(color);
+        }
+#pragma warning restore CA1422
     }
 
     private void AppendDigit(string digit)
@@ -351,7 +364,6 @@ public class MainActivity : Activity
         _pendingOp = null;
         _currentInput = "0";
         _resetNextInput = true;
-        _exprView.Text = "";
         _displayView.Text = "0";
     }
 
@@ -400,7 +412,7 @@ public class MainActivity : Activity
     private void ApplyUnary(string fn)
     {
         var x = ParseInput(_currentInput);
-        var angle = _degreesMode ? x * Math.PI / 180.0 : x;
+        var angle = DegreesMode ? x * Math.PI / 180.0 : x;
 
         double result = fn switch
         {
