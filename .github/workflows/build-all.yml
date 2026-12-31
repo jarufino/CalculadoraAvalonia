@@ -98,7 +98,6 @@ jobs:
           path: ./artifacts/osx-arm64
 
   ios:
-    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     continue-on-error: true
     steps:
