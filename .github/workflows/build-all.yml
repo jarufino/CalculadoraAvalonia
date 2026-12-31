@@ -91,10 +91,17 @@ jobs:
           restore-keys: ${{ runner.os }}-nuget-
       - name: Publish macOS arm64
         run: dotnet publish CalculadoraAvalonia.Desktop/CalculadoraAvalonia.Desktop.csproj -c Release -r osx-arm64 --self-contained true -p:PublishReadyToRun=true -o ./artifacts/osx-arm64
-      - name: Install iOS workload
-        run: dotnet workload install ios
+      - name: Select compatible Xcode if available
+        run: |
+          ls -d /Applications/Xcode*.app 2>/dev/null || true
+          if [ -d "/Applications/Xcode_27.3.app" ]; then
+            sudo xcode-select -s /Applications/Xcode_27.3.app/Contents/Developer
+          fi
+          xcodebuild -version
+      - name: Install iOS workload (matching SDK/Xcode)
+        run: dotnet workload install ios --no-cache
       - name: Build iOS (unsigned CI check)
-        run: dotnet build CalculadoraAvalonia.iOS/CalculadoraAvalonia.iOS.csproj -c Release -p:CodesignKey="" -p:CodesignProvision=""
+        run: dotnet build CalculadoraAvalonia.iOS/CalculadoraAvalonia.iOS.csproj -c Release -p:CodesignKey="" -p:CodesignProvision="" -p:_RequireCodeSigning=false"
       - uses: actions/upload-artifact@v4
         with:
           name: osx-arm64
