@@ -83,9 +83,9 @@ public class MainActivity : Activity
         _exprView = new TextView(this)
         {
             Text = "",
-            TextSize = 16f
+            TextSize = 16f,
+            Gravity = GravityFlags.End
         };
-        _exprView.SetGravity(GravityFlags.End);
         _exprView.SetTextColor(Color.ParseColor("#7B8794"));
         root.AddView(_exprView);
 
@@ -93,9 +93,9 @@ public class MainActivity : Activity
         {
             Text = "0",
             TextSize = 44f,
+            Gravity = GravityFlags.End,
             Ellipsize = TextUtils.TruncateAt.Start
         };
-        _displayView.SetGravity(GravityFlags.End);
         _displayView.SetMaxLines(1);
         _displayView.SetTextColor(Color.White);
         _displayView.SetPadding(0, Dp(4), 0, Dp(14));
