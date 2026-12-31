@@ -111,11 +111,22 @@ jobs:
           path: ~/.nuget/packages
           key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj') }}
           restore-keys: ${{ runner.os }}-nuget-
-      - name: Inspect Xcode and available iOS SDKs
+      - name: Inspect Xcode and .NET workloads
         run: |
-          xcodebuild -version
-          ls -d /Applications/Xcode*.app 2>/dev/null || true
+          xcodebuild -version || true
+          ls -la /Applications/Xcode*.app 2>/dev/null || true
+          dotnet --info
           dotnet workload list || true
+      - name: Select Xcode 27.3 if available
+        run: |
+          XCODE_27=$(ls -d /Applications/Xcode_27.3*.app 2>/dev/null | head -n 1 || true)
+          if [ -n "$XCODE_27" ]; then
+            echo "Selecionando $XCODE_27"
+            sudo xcode-select -s "$XCODE_27/Contents/Developer"
+            xcodebuild -version
+          else
+            echo "Xcode 27.3 não encontrado neste runner; mantendo o padrão."
+          fi
       - name: Install iOS workload
         run: dotnet workload install ios
       - name: Build iOS (unsigned CI check)
