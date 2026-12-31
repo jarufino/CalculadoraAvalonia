@@ -45,9 +45,9 @@ public class MainActivity : Activity
 
         var topBar = new LinearLayout(this)
         {
-            Orientation = Orientation.Horizontal,
-            Gravity = GravityFlags.CenterVertical
+            Orientation = Orientation.Horizontal
         };
+        topBar.SetGravity(GravityFlags.CenterVertical);
         topBar.SetPadding(0, 0, 0, Dp(8));
 
         _modeBadge = new TextView(this)
@@ -83,9 +83,9 @@ public class MainActivity : Activity
         _exprView = new TextView(this)
         {
             Text = "",
-            TextSize = 16f,
-            Gravity = GravityFlags.End
+            TextSize = 16f
         };
+        _exprView.SetGravity(GravityFlags.End);
         _exprView.SetTextColor(Color.ParseColor("#7B8794"));
         root.AddView(_exprView);
 
@@ -93,10 +93,10 @@ public class MainActivity : Activity
         {
             Text = "0",
             TextSize = 44f,
-            Gravity = GravityFlags.End,
-            MaxLines = 1,
             Ellipsize = TextUtils.TruncateAt.Start
         };
+        _displayView.SetGravity(GravityFlags.End);
+        _displayView.SetMaxLines(1);
         _displayView.SetTextColor(Color.White);
         _displayView.SetPadding(0, Dp(4), 0, Dp(14));
         root.AddView(_displayView);
@@ -216,9 +216,9 @@ public class MainActivity : Activity
         var btn = new Button(this)
         {
             Text = text,
-            TextSize = 20f,
-            AllCaps = false
+            TextSize = 20f
         };
+        btn.SetAllCaps(false);
         btn.SetBackgroundColor(Color.ParseColor(bgHex));
         btn.SetTextColor(Color.ParseColor(fgHex));
         btn.Click += (_, _) => onClick(btn);
@@ -338,11 +338,13 @@ public class MainActivity : Activity
     private void ApplyUnary(string fn)
     {
         var x = ParseInput(_currentInput);
+        var angle = _degreesMode ? x * Math.PI / 180.0 : x;
+
         double result = fn switch
         {
-            "sin"    => _engine.Sin(x, _degreesMode),
-            "cos"    => _engine.Cos(x, _degreesMode),
-            "tan"    => _engine.Tan(x, _degreesMode),
+            "sin"    => Math.Sin(angle),
+            "cos"    => Math.Cos(angle),
+            "tan"    => Math.Abs(Math.Cos(angle)) < 1e-15 ? double.NaN : Math.Tan(angle),
             "sqrt"   => x < 0 ? double.NaN : Math.Sqrt(x),
             "log10"  => x <= 0 ? double.NaN : Math.Log10(x),
             "ln"     => x <= 0 ? double.NaN : Math.Log(x),
