@@ -16,7 +16,6 @@ public class MainActivity : Activity
     private readonly CalculatorEngine _engine = new();
 
     private LinearLayout _root = null!;
-    private TextView _modeBadge = null!;
     private TextView _exprView = null!;
     private TextView _displayView = null!;
     private LinearLayout _scientificView = null!;
@@ -51,40 +50,35 @@ public class MainActivity : Activity
         _root.SetBackgroundColor(Color.ParseColor("#121417"));
         _root.SetPadding(Dp(12), statusBarHeight + Dp(8), Dp(12), Dp(12));
 
-        // Barra superior fixa de controle de modo
+        // Barra superior: apenas 2 botões acima do visor, que se substituem conforme o modo
         var topBar = new LinearLayout(this)
         {
             Orientation = Orientation.Horizontal
         };
         topBar.SetGravity(GravityFlags.CenterVertical);
-        topBar.SetPadding(Dp(2), Dp(2), Dp(2), Dp(8));
+        var topBarParams = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MatchParent,
+            Dp(44));
+        topBarParams.BottomMargin = Dp(8);
 
-        _modeBadge = new TextView(this)
-        {
-            Text = "BÁSICO • DEG",
-            TextSize = 13f
-        };
-        _modeBadge.SetIncludeFontPadding(false);
-        _modeBadge.SetTextColor(Color.ParseColor("#9AA5B1"));
-        topBar.AddView(_modeBadge, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
-
-        _modeToggleButton = CreateButton("Científica", "#1F2937", "#E5E7EB", 13f, _ =>
+        _modeToggleButton = CreateButton("Científica", "#1F2937", "#E5E7EB", 14f, _ =>
         {
             _scientificMode = !_scientificMode;
+            _degreesMode = true;
             ApplyModeLayout();
         });
-        topBar.AddView(_modeToggleButton, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, Dp(38)));
+        topBar.AddView(_modeToggleButton, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MatchParent, 1f));
 
-        _degRadButton = CreateButton("DEG", "#1F2937", "#93C5FD", 13f, _ =>
+        _degRadButton = CreateButton("DEG", "#1F2937", "#93C5FD", 14f, _ =>
         {
             _degreesMode = !_degreesMode;
             RefreshModeLabels();
         });
-        var degParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, Dp(38));
+        var degParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MatchParent, 1f);
         degParams.LeftMargin = Dp(8);
         topBar.AddView(_degRadButton, degParams);
 
-        _root.AddView(topBar);
+        _root.AddView(topBar, topBarParams);
 
         // Visor compartilhado
         var displayCard = new LinearLayout(this)
@@ -160,12 +154,10 @@ public class MainActivity : Activity
 
     private void RefreshModeLabels()
     {
-        var modo = _scientificMode ? "CIENTÍFICO" : "BÁSICO";
-        var ang = _degreesMode ? "DEG" : "RAD";
-        _modeBadge.Text = $"{modo} • {ang}";
+        // Básica -> mostra "Científica" e "DEG"
+        // Científica -> mostra "Básica" e "DEG" (ou "RAD" quando alternado)
         _modeToggleButton.Text = _scientificMode ? "Básica" : "Científica";
         _degRadButton.Text = _degreesMode ? "DEG" : "RAD";
-        _degRadButton.Visibility = _scientificMode ? ViewStates.Visible : ViewStates.Gone;
     }
 
     private LinearLayout BuildBasicLayout()
@@ -208,7 +200,6 @@ public class MainActivity : Activity
     {
         var container = new LinearLayout(this) { Orientation = Orientation.Vertical };
 
-        // Funções científicas (3 linhas compactas, 4 colunas)
         AddRow(container, 0.72f,
             ("sin", "#1E293B", "#93C5FD", 1f, (Action)(() => ApplyUnary("sin"))),
             ("cos", "#1E293B", "#93C5FD", 1f, () => ApplyUnary("cos")),
@@ -227,7 +218,6 @@ public class MainActivity : Activity
             ("π",   "#1E293B", "#93C5FD", 1f, () => InsertConstant(Math.PI, "π")),
             ("e",   "#1E293B", "#93C5FD", 1f, () => InsertConstant(Math.E, "e")));
 
-        // Controles e numéricos no modo científico
         AddRow(container, 0.85f,
             ("C",  "#374151", "#FCA5A5", 1f, (Action)ClearAll),
             ("CE", "#374151", "#FDE68A", 1f, ClearEntry),
