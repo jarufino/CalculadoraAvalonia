@@ -1,5 +1,10 @@
+using System;
+using System.Globalization;
 using Android.App;
+using Android.Graphics;
 using Android.OS;
+using Android.Text;
+using Android.Views;
 using Android.Widget;
 using CalculadoraAvalonia.Core;
 
@@ -8,14 +13,386 @@ namespace CalculadoraAvalonia.Android;
 [Activity(Label = "Calculadora", MainLauncher = true)]
 public class MainActivity : Activity
 {
+    private readonly CalculatorEngine _engine = new();
+
+    private TextView _modeBadge = null!;
+    private TextView _exprView = null!;
+    private TextView _displayView = null!;
+    private LinearLayout _scientificPanel = null!;
+    private Button _degRadButton = null!;
+
+    private bool _scientificMode;
+    private bool _degreesMode = true;
+
+    private double? _accumulator;
+    private string? _pendingOp;
+    private bool _resetNextInput = true;
+    private string _currentInput = "0";
+
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         base.OnCreate(savedInstanceState);
 
-        var engine = new CalculatorEngine();
-        var layout = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        var tv = new TextView(this) { Text = $"Core OK: {engine.FormatNumber(engine.CalculateBasic(2, 3, "+"))}" };
-        layout.AddView(tv);
-        SetContentView(layout);
+        var root = new LinearLayout(this)
+        {
+            Orientation = Orientation.Vertical,
+            LayoutParameters = new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MatchParent,
+                ViewGroup.LayoutParams.MatchParent)
+        };
+        root.SetBackgroundColor(Color.ParseColor("#121417"));
+        root.SetPadding(Dp(12), Dp(16), Dp(12), Dp(12));
+
+        var topBar = new LinearLayout(this)
+        {
+            Orientation = Orientation.Horizontal,
+            Gravity = GravityFlags.CenterVertical
+        };
+        topBar.SetPadding(0, 0, 0, Dp(8));
+
+        _modeBadge = new TextView(this)
+        {
+            Text = "BÁSICO • DEG",
+            TextSize = 13f
+        };
+        _modeBadge.SetTextColor(Color.ParseColor("#9AA5B1"));
+        var badgeParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f);
+        topBar.AddView(_modeBadge, badgeParams);
+
+        var modeToggleBtn = CreateActionButton("Científica", "#1F2937", "#E5E7EB", btn =>
+        {
+            _scientificMode = !_scientificMode;
+            _scientificPanel.Visibility = _scientificMode ? ViewStates.Visible : ViewStates.Gone;
+            ((Button)btn).Text = _scientificMode ? "Básica" : "Científica";
+            RefreshBadge();
+        });
+        topBar.AddView(modeToggleBtn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, Dp(38)));
+
+        _degRadButton = CreateActionButton("DEG", "#1F2937", "#93C5FD", _ =>
+        {
+            _degreesMode = !_degreesMode;
+            _degRadButton.Text = _degreesMode ? "DEG" : "RAD";
+            RefreshBadge();
+        });
+        var degParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, Dp(38));
+        degParams.LeftMargin = Dp(8);
+        topBar.AddView(_degRadButton, degParams);
+
+        root.AddView(topBar);
+
+        _exprView = new TextView(this)
+        {
+            Text = "",
+            TextSize = 16f,
+            Gravity = GravityFlags.End
+        };
+        _exprView.SetTextColor(Color.ParseColor("#7B8794"));
+        root.AddView(_exprView);
+
+        _displayView = new TextView(this)
+        {
+            Text = "0",
+            TextSize = 44f,
+            Gravity = GravityFlags.End,
+            MaxLines = 1,
+            Ellipsize = TextUtils.TruncateAt.Start
+        };
+        _displayView.SetTextColor(Color.White);
+        _displayView.SetPadding(0, Dp(4), 0, Dp(14));
+        root.AddView(_displayView);
+
+        _scientificPanel = new LinearLayout(this)
+        {
+            Orientation = Orientation.Vertical,
+            Visibility = ViewStates.Gone
+        };
+        _scientificPanel.SetPadding(0, 0, 0, Dp(8));
+
+        AddButtonRow(_scientificPanel, new[]
+        {
+            ("sin", "#1E293B", "#E2E8F0", (Action)(() => ApplyUnary("sin"))),
+            ("cos", "#1E293B", "#E2E8F0", () => ApplyUnary("cos")),
+            ("tan", "#1E293B", "#E2E8F0", () => ApplyUnary("tan")),
+            ("√",   "#1E293B", "#E2E8F0", () => ApplyUnary("sqrt")),
+            ("π",   "#1E293B", "#93C5FD", () => InsertConstant(Math.PI, "π"))
+        });
+
+        AddButtonRow(_scientificPanel, new[]
+        {
+            ("log", "#1E293B", "#E2E8F0", (Action)(() => ApplyUnary("log10"))),
+            ("ln",  "#1E293B", "#E2E8F0", () => ApplyUnary("ln")),
+            ("x²",  "#1E293B", "#E2E8F0", () => ApplyUnary("square")),
+            ("1/x", "#1E293B", "#E2E8F0", () => ApplyUnary("inv")),
+            ("e",   "#1E293B", "#93C5FD", () => InsertConstant(Math.E, "e"))
+        });
+
+        root.AddView(_scientificPanel);
+
+        var keypad = new LinearLayout(this)
+        {
+            Orientation = Orientation.Vertical
+        };
+        keypad.LayoutParameters = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MatchParent,
+            0,
+            1f);
+
+        AddButtonRow(keypad, new[]
+        {
+            ("C",   "#374151", "#FCA5A5", (Action)ClearAll),
+            ("CE",  "#374151", "#FDE68A", ClearEntry),
+            ("⌫",   "#374151", "#E5E7EB", Backspace),
+            ("÷",   "#D97706", "#FFFFFF", () => SetOperator("/"))
+        }, weight: 1f);
+
+        AddButtonRow(keypad, new[]
+        {
+            ("7",   "#1F2937", "#FFFFFF", (Action)(() => AppendDigit("7"))),
+            ("8",   "#1F2937", "#FFFFFF", () => AppendDigit("8")),
+            ("9",   "#1F2937", "#FFFFFF", () => AppendDigit("9")),
+            ("×",   "#D97706", "#FFFFFF", () => SetOperator("*"))
+        }, weight: 1f);
+
+        AddButtonRow(keypad, new[]
+        {
+            ("4",   "#1F2937", "#FFFFFF", (Action)(() => AppendDigit("4"))),
+            ("5",   "#1F2937", "#FFFFFF", () => AppendDigit("5")),
+            ("6",   "#1F2937", "#FFFFFF", () => AppendDigit("6")),
+            ("−",   "#D97706", "#FFFFFF", () => SetOperator("-"))
+        }, weight: 1f);
+
+        AddButtonRow(keypad, new[]
+        {
+            ("1",   "#1F2937", "#FFFFFF", (Action)(() => AppendDigit("1"))),
+            ("2",   "#1F2937", "#FFFFFF", () => AppendDigit("2")),
+            ("3",   "#1F2937", "#FFFFFF", () => AppendDigit("3")),
+            ("+",   "#D97706", "#FFFFFF", () => SetOperator("+"))
+        }, weight: 1f);
+
+        AddButtonRow(keypad, new[]
+        {
+            ("±",   "#1F2937", "#E5E7EB", (Action)ToggleSign),
+            ("0",   "#1F2937", "#FFFFFF", AppendZero),
+            (",",   "#1F2937", "#E5E7EB", AppendDecimal),
+            ("=",   "#2563EB", "#FFFFFF", EvaluateEquals)
+        }, weight: 1f);
+
+        root.AddView(keypad);
+        SetContentView(root);
+        RefreshBadge();
     }
+
+    private void RefreshBadge()
+    {
+        var modo = _scientificMode ? "CIENTÍFICO" : "BÁSICO";
+        var ang = _degreesMode ? "DEG" : "RAD";
+        _modeBadge.Text = $"{modo} • {ang}";
+    }
+
+    private void AddButtonRow(LinearLayout parent, (string Label, string Bg, string Fg, Action OnClick)[] buttons, float weight = 0f)
+    {
+        var row = new LinearLayout(this)
+        {
+            Orientation = Orientation.Horizontal
+        };
+        var rowParams = weight > 0f
+            ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, weight)
+            : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Dp(50));
+        rowParams.BottomMargin = Dp(8);
+        parent.AddView(row, rowParams);
+
+        for (int i = 0; i < buttons.Length; i++)
+        {
+            var (label, bg, fg, onClick) = buttons[i];
+            var btn = CreateActionButton(label, bg, fg, _ => onClick());
+            var btnParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MatchParent, 1f);
+            if (i > 0) btnParams.LeftMargin = Dp(8);
+            row.AddView(btn, btnParams);
+        }
+    }
+
+    private Button CreateActionButton(string text, string bgHex, string fgHex, Action<View> onClick)
+    {
+        var btn = new Button(this)
+        {
+            Text = text,
+            TextSize = 20f,
+            AllCaps = false
+        };
+        btn.SetBackgroundColor(Color.ParseColor(bgHex));
+        btn.SetTextColor(Color.ParseColor(fgHex));
+        btn.Click += (_, _) => onClick(btn);
+        return btn;
+    }
+
+    private void AppendDigit(string digit)
+    {
+        if (_resetNextInput || _currentInput == "0")
+        {
+            _currentInput = digit;
+            _resetNextInput = false;
+        }
+        else
+        {
+            _currentInput += digit;
+        }
+        _displayView.Text = _currentInput;
+    }
+
+    private void AppendZero() => AppendDigit("0");
+
+    private void AppendDecimal()
+    {
+        if (_resetNextInput)
+        {
+            _currentInput = "0,";
+            _resetNextInput = false;
+        }
+        else if (!_currentInput.Contains(',') && !_currentInput.Contains('.'))
+        {
+            _currentInput += ",";
+        }
+        _displayView.Text = _currentInput;
+    }
+
+    private void Backspace()
+    {
+        if (_resetNextInput || _currentInput.Length <= 1)
+        {
+            _currentInput = "0";
+            _resetNextInput = true;
+        }
+        else
+        {
+            _currentInput = _currentInput[..^1];
+        }
+        _displayView.Text = _currentInput;
+    }
+
+    private void ClearEntry()
+    {
+        _currentInput = "0";
+        _resetNextInput = true;
+        _displayView.Text = "0";
+    }
+
+    private void ClearAll()
+    {
+        _accumulator = null;
+        _pendingOp = null;
+        _currentInput = "0";
+        _resetNextInput = true;
+        _exprView.Text = "";
+        _displayView.Text = "0";
+    }
+
+    private void ToggleSign()
+    {
+        if (_currentInput == "0") return;
+        _currentInput = _currentInput.StartsWith("-") ? _currentInput[1..] : "-" + _currentInput;
+        _displayView.Text = _currentInput;
+    }
+
+    private void InsertConstant(double value, string symbol)
+    {
+        _currentInput = FormatValue(value);
+        _exprView.Text = symbol;
+        _resetNextInput = true;
+        _displayView.Text = _currentInput;
+    }
+
+    private void SetOperator(string op)
+    {
+        var currentVal = ParseInput(_currentInput);
+
+        if (_accumulator is null)
+        {
+            _accumulator = currentVal;
+        }
+        else if (!_resetNextInput && _pendingOp is not null)
+        {
+            _accumulator = ComputeBinary(_accumulator.Value, currentVal, _pendingOp);
+        }
+
+        _pendingOp = op;
+        _resetNextInput = true;
+        _exprView.Text = $"{FormatValue(_accumulator.Value)} {SymbolForOp(op)}";
+        _displayView.Text = FormatValue(_accumulator.Value);
+    }
+
+    private void EvaluateEquals()
+    {
+        if (_pendingOp is null || _accumulator is null) return;
+
+        var rhs = ParseInput(_currentInput);
+        var result = ComputeBinary(_accumulator.Value, rhs, _pendingOp);
+
+        _exprView.Text = $"{FormatValue(_accumulator.Value)} {SymbolForOp(_pendingOp)} {FormatValue(rhs)} =";
+        _currentInput = FormatValue(result);
+        _displayView.Text = _currentInput;
+        _accumulator = null;
+        _pendingOp = null;
+        _resetNextInput = true;
+    }
+
+    private void ApplyUnary(string fn)
+    {
+        var x = ParseInput(_currentInput);
+        double result = fn switch
+        {
+            "sin"    => _engine.Sin(x, _degreesMode),
+            "cos"    => _engine.Cos(x, _degreesMode),
+            "tan"    => _engine.Tan(x, _degreesMode),
+            "sqrt"   => x < 0 ? double.NaN : Math.Sqrt(x),
+            "log10"  => x <= 0 ? double.NaN : Math.Log10(x),
+            "ln"     => x <= 0 ? double.NaN : Math.Log(x),
+            "square" => x * x,
+            "inv"    => x == 0 ? double.NaN : 1.0 / x,
+            _        => x
+        };
+
+        _exprView.Text = $"{fn}({FormatValue(x)})";
+        _currentInput = FormatValue(result);
+        _displayView.Text = _currentInput;
+        _resetNextInput = true;
+    }
+
+    private double ComputeBinary(double left, double right, string op)
+    {
+        try
+        {
+            return _engine.CalculateBasic(left, right, op);
+        }
+        catch
+        {
+            return double.NaN;
+        }
+    }
+
+    private static double ParseInput(string raw)
+    {
+        var normalized = raw.Replace(',', '.').Trim();
+        return double.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out var v)
+            ? v
+            : 0d;
+    }
+
+    private string FormatValue(double val)
+    {
+        if (double.IsNaN(val) || double.IsInfinity(val))
+            return "Erro";
+
+        var formatted = _engine.FormatNumber(val);
+        return formatted.Replace('.', ',');
+    }
+
+    private static string SymbolForOp(string op) => op switch
+    {
+        "/" => "÷",
+        "*" => "×",
+        "-" => "−",
+        _   => op
+    };
+
+    private int Dp(int value) => (int)(value * Resources!.DisplayMetrics!.Density);
 }
